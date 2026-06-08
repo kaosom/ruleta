@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>US States & Services Spinner</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+  }
+
+  #app {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: linear-gradient(160deg, #f3e8ff 0%, #ede5f5 18%, #f5f0fa 38%, #faf8ff 58%, #ffffff 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px 48px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* subtle animated shimmer overlay */
+  #app::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 80% 50% at 20% 10%, rgba(168, 130, 220, 0.08) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 40% at 80% 90%, rgba(139, 92, 246, 0.06) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  #phase-label {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8e8e93;
+    margin-bottom: 6px;
+  }
+
+  #main-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: #1c1c1e;
+    margin-bottom: 24px;
+    text-align: center;
+    letter-spacing: -0.5px;
+  }
+
+  #wheel-wrap {
+    position: relative;
+    width: 340px;
+    height: 340px;
+    margin-bottom: 28px;
+  }
+
+  #wheel-canvas {
+    border-radius: 50%;
+    box-shadow: 0 2px 24px rgba(0,0,0,0.10), 0 0 0 3px #fff;
+    display: block;
+  }
+
+  #pointer {
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 14px solid transparent;
+    border-right: 14px solid transparent;
+    border-top: 30px solid #1c1c1e;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.18));
+    z-index: 10;
+  }
+
+  #spin-btn {
+    background: linear-gradient(135deg, #7c3aed, #6d28d9);
+    color: #ffffff;
+    border: none;
+    border-radius: 50px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    padding: 18px 56px;
+    cursor: pointer;
+    letter-spacing: -0.3px;
+    transition: transform 0.12s, box-shadow 0.12s;
+    box-shadow: 0 4px 20px rgba(124, 58, 237, 0.35);
+    touch-action: manipulation;
+  }
+  #spin-btn:hover { box-shadow: 0 6px 28px rgba(124, 58, 237, 0.5); }
+  #spin-btn:active { transform: scale(0.97); }
+  #spin-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
+  /* ─── Results area that stacks below ─── */
+  #results-area {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 28px;
+    width: 100%;
+    max-width: 380px;
+    align-items: center;
+  }
+
+  .result-pill {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(255,255,255,0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(124, 58, 237, 0.12);
+    border-radius: 16px;
+    padding: 14px 22px;
+    width: 100%;
+    box-shadow: 0 2px 12px rgba(124, 58, 237, 0.08);
+    animation: resultSlideIn 0.5s cubic-bezier(0.2, 0, 0, 1) forwards;
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  @keyframes resultSlideIn {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .result-pill-emoji {
+    font-size: 28px;
+    flex-shrink: 0;
+  }
+
+  .result-pill-info {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .result-pill-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8e8e93;
+  }
+
+  .result-pill-name {
+    font-size: 20px;
+    font-weight: 800;
+    color: #1c1c1e;
+    letter-spacing: -0.5px;
+  }
+
+  /* ─── Winner overlay ─── */
+  #winner-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  #winner-overlay.show { display: flex; }
+
+  #winner-card {
+    background: #fff;
+    border-radius: 28px;
+    padding: 40px 48px;
+    text-align: center;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.28);
+    transform: scale(0.5);
+    opacity: 0;
+    transition: transform 0.42s cubic-bezier(0.175,0.885,0.32,1.275), opacity 0.3s ease;
+    max-width: 320px;
+    width: 90%;
+  }
+  #winner-card.pop {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  #winner-label {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8e8e93;
+    margin-bottom: 10px;
+  }
+
+  #winner-name {
+    font-size: 36px;
+    font-weight: 800;
+    color: #1c1c1e;
+    letter-spacing: -1px;
+    margin-bottom: 6px;
+    line-height: 1.1;
+  }
+
+  #winner-emoji {
+    font-size: 52px;
+    margin-bottom: 14px;
+    display: block;
+  }
+
+  #winner-continue {
+    margin-top: 24px;
+    background: linear-gradient(135deg, #7c3aed, #6d28d9);
+    color: #ffffff;
+    border: none;
+    border-radius: 50px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    padding: 14px 40px;
+    cursor: pointer;
+    width: 100%;
+    transition: transform 0.1s;
+    touch-action: manipulation;
+    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.3);
+  }
+  #winner-continue:active { transform: scale(0.97); }
+
+  #confetti-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 99;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <p id="phase-label">Phase 1 of 2</p>
+  <h2 id="main-title">Spin a US State</h2>
+  <div id="wheel-wrap">
+    <div id="pointer"></div>
+    <canvas id="wheel-canvas" width="340" height="340"></canvas>
+  </div>
+  <button id="spin-btn">Spin the Wheel</button>
+  <div id="results-area"></div>
+</div>
+
+<div id="winner-overlay">
+  <div id="winner-card">
+    <span id="winner-emoji"></span>
+    <p id="winner-label"></p>
+    <p id="winner-name"></p>
+    <button id="winner-continue">Continue</button>
+  </div>
+</div>
+
+<canvas id="confetti-canvas"></canvas>
+
+<script>
+const STATES = [
+  "Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut",
+  "Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa",
+  "Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan",
+  "Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire",
+  "New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio",
+  "Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota",
+  "Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia",
+  "Wisconsin","Wyoming"
+];
+
+const SERVICES = [
+  "Roofing","Landscaping","HVAC","Painting","Remodeling",
+  "Plumbing","Electrical","Flooring","Fencing","Concrete",
+  "Kitchen","Bathroom","Siding","Gutters","Windows","Drywall"
+];
+
+const PALETTES = [
+  ["#1c1c1e","#3a3a3c"],
+  ["#2c2c2e","#48484a"],
+  ["#1a1a2e","#16213e"],
+  ["#0d0d0d","#1a1a1a"],
+  ["#1c2b3a","#243447"],
+  ["#1e1b4b","#312e81"],
+  ["#14532d","#166534"],
+  ["#7c2d12","#9a3412"],
+  ["#831843","#9d174d"],
+  ["#1e3a5f","#1e40af"],
+];
+
+const canvas = document.getElementById('wheel-canvas');
+const ctx = canvas.getContext('2d');
+const spinBtn = document.getElementById('spin-btn');
+const overlay = document.getElementById('winner-overlay');
+const card = document.getElementById('winner-card');
+const winnerName = document.getElementById('winner-name');
+const winnerEmoji = document.getElementById('winner-emoji');
+const winnerLabel = document.getElementById('winner-label');
+const confetti = document.getElementById('confetti-canvas');
+const cctx = confetti.getContext('2d');
+const phaseLbl = document.getElementById('phase-label');
+const mainTitle = document.getElementById('main-title');
+const continueBtn = document.getElementById('winner-continue');
+const resultsArea = document.getElementById('results-area');
+
+let phase = 1;
+let items = STATES.slice();
+let angle = 0;
+let spinning = false;
+let animFrame;
+let confettiParticles = [];
+let winnerResult = null;
+let stateResult = null;
+
+function getColor(i, total) {
+  const p = PALETTES[i % PALETTES.length];
+  return (i % 2 === 0) ? p[0] : p[1];
+}
+
+function drawWheel(items, angle) {
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  const r = cx - 4;
+  const arc = (2 * Math.PI) / items.length;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  items.forEach((item, i) => {
+    const start = angle + i * arc;
+    const end = start + arc;
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, end);
+    ctx.closePath();
+    ctx.fillStyle = getColor(i, items.length);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(start + arc / 2);
+    ctx.textAlign = 'right';
+    const fontSize = items.length > 20 ? 11 : items.length > 10 ? 13 : 16;
+    ctx.font = `700 ${fontSize}px 'Plus Jakarta Sans', sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,0.4)';
+    ctx.shadowBlur = 3;
+    ctx.fillText(item.length > 14 ? item.slice(0,13)+'\u2026' : item, r - 10, 5);
+    ctx.restore();
+  });
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 28, 0, 2 * Math.PI);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.strokeStyle = '#e5e5ea';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+drawWheel(items, angle);
+
+function easeOut(t) { return 1 - Math.pow(1 - t, 4); }
+
+function spinWheel() {
+  if (spinning) return;
+  spinning = true;
+  spinBtn.disabled = true;
+
+  const targetIndex = Math.floor(Math.random() * items.length);
+  const arc = (2 * Math.PI) / items.length;
+  const extra = (2 * Math.PI * (5 + Math.random() * 5));
+  const targetAngle = angle + extra;
+  const finalAngle = targetAngle - (targetAngle % (2 * Math.PI)) + (2 * Math.PI - targetIndex * arc - arc / 2) - angle % (2 * Math.PI);
+
+  const duration = 4200;
+  const start = performance.now();
+  const startAngle = angle;
+
+  function animate(now) {
+    const elapsed = now - start;
+    const t = Math.min(elapsed / duration, 1);
+    const ease = easeOut(t);
+    angle = startAngle + (finalAngle + extra * 0.6) * ease;
+    drawWheel(items, angle);
+
+    if (t < 1) {
+      animFrame = requestAnimationFrame(animate);
+    } else {
+      spinning = false;
+      winnerResult = items[targetIndex];
+      showWinner(winnerResult);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function showWinner(name) {
+  const emoji = phase === 1 ? '\uD83D\uDDFA\uFE0F' : '\uD83D\uDEE0\uFE0F';
+  winnerEmoji.textContent = emoji;
+  winnerName.textContent = name;
+  winnerLabel.textContent = phase === 1 ? '\uD83C\uDF89 State Selected!' : '\uD83C\uDF89 Service Selected!';
+  continueBtn.textContent = phase === 1 ? 'Next: Spin Services \u2192' : 'Done! \uD83C\uDF89';
+
+  overlay.classList.add('show');
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => { card.classList.add('pop'); });
+  });
+
+  launchConfetti();
+}
+
+function addResultPill(emoji, label, name) {
+  const pill = document.createElement('div');
+  pill.className = 'result-pill';
+  pill.innerHTML = `
+    <span class="result-pill-emoji">${emoji}</span>
+    <div class="result-pill-info">
+      <span class="result-pill-label">${label}</span>
+      <span class="result-pill-name">${name}</span>
+    </div>
+  `;
+  resultsArea.appendChild(pill);
+}
+
+continueBtn.addEventListener('click', () => {
+  card.classList.remove('pop');
+  setTimeout(() => {
+    overlay.classList.remove('show');
+
+    if (phase === 1) {
+      stateResult = winnerResult;
+      addResultPill('\uD83D\uDDFA\uFE0F', 'State', stateResult);
+      phase = 2;
+      items = SERVICES.slice();
+      angle = 0;
+      phaseLbl.textContent = 'Phase 2 of 2';
+      mainTitle.textContent = 'Spin a Service';
+      spinBtn.textContent = 'Spin Services';
+      drawWheel(items, angle);
+      spinBtn.disabled = false;
+    } else {
+      addResultPill('\uD83D\uDEE0\uFE0F', 'Service', winnerResult);
+      spinBtn.textContent = 'Done! \uD83C\uDF89';
+      spinBtn.disabled = true;
+    }
+  }, 300);
+});
+
+spinBtn.addEventListener('click', spinWheel);
+
+function launchConfetti() {
+  confetti.width = window.innerWidth;
+  confetti.height = window.innerHeight;
+  confetti.style.display = 'block';
+  confettiParticles = [];
+  const colors = ['#7c3aed','#a78bfa','#c4b5fd','#ddd6fe','#ede9fe','#8b5cf6','#6d28d9','#f5f3ff'];
+  for (let i = 0; i < 90; i++) {
+    confettiParticles.push({
+      x: Math.random() * confetti.width,
+      y: Math.random() * confetti.height - confetti.height,
+      w: 8 + Math.random() * 10,
+      h: 5 + Math.random() * 6,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      vx: (Math.random() - 0.5) * 3,
+      vy: 2 + Math.random() * 4,
+      rot: Math.random() * 360,
+      rotV: (Math.random() - 0.5) * 6
+    });
+  }
+  animateConfetti();
+}
+
+function animateConfetti() {
+  cctx.clearRect(0, 0, confetti.width, confetti.height);
+  let alive = false;
+  confettiParticles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.rot += p.rotV;
+    if (p.y < confetti.height + 20) alive = true;
+    cctx.save();
+    cctx.translate(p.x, p.y);
+    cctx.rotate(p.rot * Math.PI / 180);
+    cctx.fillStyle = p.color;
+    cctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+    cctx.restore();
+  });
+  if (alive) requestAnimationFrame(animateConfetti);
+  else confetti.style.display = 'none';
+}
+</script>
+</body>
+</html>
